@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Control — Agente de Ventas Gmail</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen p-4 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <header class="bg-white border border-slate-200 shadow-sm rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl font-bold text-slate-900">Panel de Control — Agente de Ventas Gmail</h1>
+          <span id="conn-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Verificando...</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">
+          Sincronización completa de Recibidos (sin exclusiones) · <strong class="text-slate-700">0 correos eliminados</strong> · Envío solo con tu autorización
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-connect" onclick="connectGmail()" class="hidden text-xs px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer shadow-xs">
+          Conectar cuenta Gmail
+        </button>
+        <button onclick="analyzeStyle()" class="text-xs px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-medium cursor-pointer">
+          Analizar mi estilo (Enviados)
+        </button>
+        <button onclick="syncAllInbox()" id="btn-scan" class="text-xs px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer shadow-xs">
+          Sincronizar todo el Inbox
+        </button>
+      </div>
+    </header>
+
+    <!-- Configuración de etiquetas y palabras clave -->
+    <section class="bg-white border border-slate-200 shadow-sm rounded-xl p-4 space-y-3">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="text-sm font-semibold text-slate-800">1. Etiquetas existentes de Gmail (para marcar prioritarios)</h2>
+        <span id="style-status" class="text-xs text-slate-500"></span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <div>
+          <label class="block text-xs text-amber-700 font-medium mb-1">Cotizar / Presupuestos (Prioridad 1)</label>
+          <select id="map-cotizar" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-2 text-xs"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-emerald-700 font-medium mb-1">Venta Cerrada (Prioridad 2)</label>
+          <select id="map-venta" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-2 text-xs"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-sky-700 font-medium mb-1">Compras (Prioridad 3)</label>
+          <select id="map-compras" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-2 text-xs"></select>
+        </div>
+        <div>
+          <button onclick="saveMapping()" class="w-full text-xs px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">
+            Guardar etiquetas
+          </button>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-200 space-y-2">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h3 class="text-xs font-semibold text-slate-700">2. Palabras clave para destacar prioridad (no oculta ningún correo del Inbox)</h3>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">
+          <div>
+            <label class="block text-[11px] text-amber-700 font-medium mb-1">Palabras COTIZAR (Prioridad 1)</label>
+            <input id="kw-cotizar" type="text" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-emerald-700 font-medium mb-1">Palabras VENTA CERRADA</label>
+            <input id="kw-venta" type="text" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-sky-700 font-medium mb-1">Palabras COMPRAS</label>
+            <input id="kw-compras" type="text" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg px-2.5 py-1.5 text-xs" />
+          </div>
+          <div>
+            <button onclick="saveKeywords()" class="w-full text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold cursor-pointer">
+              Guardar palabras clave
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="alert-box" class="hidden text-xs p-2.5 rounded-lg border"></div>
+    </section>
+
+    <!-- Filtros -->
+    <section class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <button onclick="setFilter('ALL')" data-filter="ALL" class="filter-btn text-left bg-white border border-slate-200 shadow-sm rounded-xl p-3 cursor-pointer hover:bg-slate-50 transition">
+        <div class="text-xs text-slate-500">Todo el Inbox</div>
+        <div id="count-all" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </button>
+      <button onclick="setFilter('COTIZAR')" data-filter="COTIZAR" class="filter-btn text-left bg-white border border-slate-200 shadow-sm rounded-xl p-3 cursor-pointer hover:bg-slate-50 transition">
+        <div class="text-xs text-amber-700 font-semibold">COTIZAR (Prioridad 1)</div>
+        <div id="count-cotizar" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </button>
+      <button onclick="setFilter('VENTA_CERRADA')" data-filter="VENTA_CERRADA" class="filter-btn text-left bg-white border border-slate-200 shadow-sm rounded-xl p-3 cursor-pointer hover:bg-slate-50 transition">
+        <div class="text-xs text-emerald-700 font-semibold">VENTA CERRADA</div>
+        <div id="count-venta" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </button>
+      <button onclick="setFilter('COMPRAS')" data-filter="COMPRAS" class="filter-btn text-left bg-white border border-slate-200 shadow-sm rounded-xl p-3 cursor-pointer hover:bg-slate-50 transition">
+        <div class="text-xs text-sky-700 font-semibold">COMPRAS</div>
+        <div id="count-compras" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </button>
+      <button onclick="setFilter('UNREAD')" data-filter="UNREAD" class="filter-btn text-left bg-white border border-slate-200 shadow-sm rounded-xl p-3 cursor-pointer hover:bg-slate-50 transition col-span-2 sm:col-span-1">
+        <div class="text-xs text-slate-500">No leídos</div>
+        <div id="count-unread" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+      </button>
+    </section>
+
+    <!-- Lista + Detalle -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-5 bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/70">
+          <h2 class="text-sm font-semibold text-slate-800">Correos sincronizados</h2>
+          <input id="search-input" oninput="renderAll()" type="text" placeholder="Buscar palabra..." class="bg-white border border-slate-300 text-slate-900 rounded-lg px-2.5 py-1 text-xs w-44 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div id="email-list" class="divide-y divide-slate-200 max-h-[540px] overflow-y-auto"></div>
+      </div>
+
+      <div class="lg:col-span-7 bg-white border border-slate-200 shadow-sm rounded-xl p-4">
+        <div id="detail-panel" class="space-y-4">
+          <p class="text-xs text-slate-500">Tocá "Sincronizar todo el Inbox" para traer todos los correos de tu Bandeja de Entrada.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Log -->
+    <section class="bg-white border border-slate-200 shadow-sm rounded-xl p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-800">Registro de actividad del agente</h2>
+        <span class="text-xs text-slate-500">0 correos eliminados de Recibidos</span>
+      </div>
+      <div id="activity-log" class="space-y-1 max-h-44 overflow-y-auto text-xs font-mono text-slate-600"></div>
+    </section>
+
+  </div>
+
+  <script>
+    let state = { items: [], logs: [], label_mapping: {}, keywords: {}, connection: {} };
+    let currentFilter = "ALL";
+    let selectedId = null;
+
+    function showAlert(msg, isError = false) {
+      const box = document.getElementById("alert-box");
+      box.textContent = msg;
+      box.className = `text-xs p-2.5 rounded-lg border ${isError ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}`;
+      box.classList.remove("hidden");
+    }
+
+    async function refreshStatus() {
+      const res = await fetch("/api/status");
+      state = await res.json();
+
+      const badge = document.getElementById("conn-badge");
+      const btnConn = document.getElementById("btn-connect");
+      if (state.connection.connected) {
+        badge.textContent = `Conectado: ${state.connection.connected_email}`;
+        badge.className = "text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium";
+        btnConn.classList.add("hidden");
+        await loadLabels();
+      } else if (!state.connection.has_credentials_file) {
+        badge.textContent = "Falta credentials.json";
+        badge.className = "text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium";
+        btnConn.classList.add("hidden");
+      } else {
+        badge.textContent = "Gmail sin autorizar";
+        badge.className = "text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium";
+        btnConn.classList.remove("hidden");
+      }
+
+      document.getElementById("style-status").textContent = state.has_style_guide
+        ? "✓ Perfil de estilo propio activo (mi_estilo.md)"
+        : "⚠ Aún no analizaste tu estilo (tocá 'Analizar mi estilo')";
+
+      if (state.keywords) {
+        document.getElementById("kw-cotizar").value = (state.keywords.cotizar || []).join(", ");
+        document.getElementById("kw-venta").value = (state.keywords.venta_cerrada || []).join(", ");
+        document.getElementById("kw-compras").value = (state.keywords.compras || []).join(", ");
+      }
+
+      renderAll();
+    }
+
+    async function loadLabels() {
+      const res = await fetch("/api/labels");
+      if (!res.ok) return;
+      const data = await res.json();
+      const opts = ['<option value="">-- Elegir etiqueta de Gmail --</option>']
+        .concat(data.labels.map(l => `<option value="${l.id}">${l.name}</option>`))
+        .join("");
+
+      ["map-cotizar", "map-venta", "map-compras"].forEach(id => {
+        document.getElementById(id).innerHTML = opts;
+      });
+      document.getElementById("map-cotizar").value = state.label_mapping.cotizar || "";
+      document.getElementById("map-venta").value = state.label_mapping.venta_cerrada || "";
+      document.getElementById("map-compras").value = state.label_mapping.compras || "";
+    }
+
+    async function connectGmail() {
+      const res = await fetch("/api/connect", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showAlert(data.detail || "Error al conectar", true);
+      if (data.auth_url) {
+        window.location.href = data.auth_url;
+        return;
+      }
+      refreshStatus();
+    }
+
+    async function saveMapping() {
+      const payload = {
+        cotizar: document.getElementById("map-cotizar").value,
+        venta_cerrada: document.getElementById("map-venta").value,
+        compras: document.getElementById("map-compras").value
+      };
+      const res = await fetch("/api/labels/mapping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        showAlert("Etiquetas guardadas correctamente.");
+        refreshStatus();
+      }
+    }
+
+    async function saveKeywords() {
+      const split = id => document.getElementById(id).value.split(",").map(s => s.trim()).filter(Boolean);
+      const res = await fetch("/api/keywords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cotizar: split("kw-cotizar"),
+          venta_cerrada: split("kw-venta"),
+          compras: split("kw-compras")
+        })
+      });
+      if (res.ok) {
+        showAlert("Palabras clave guardadas. Tocá 'Sincronizar todo el Inbox' para aplicarlas.");
+        refreshStatus();
+      }
+    }
+
+    async function analyzeStyle() {
+      showAlert("Analizando tus correos Enviados para aprender tu estilo...");
+      const res = await fetch("/api/style/analyze", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showAlert(data.detail || "Error analizando estilo", true);
+      showAlert(`Listo: estilo aprendido de ${data.analyzed_count} correos Enviados.`);
+      refreshStatus();
+    }
+
+    async function syncAllInbox() {
+      const btn = document.getElementById("btn-scan");
+      btn.disabled = true;
+      btn.textContent = "Sincronizando Inbox...";
+      try {
+        const res = await fetch("/api/emails/sync", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) return showAlert(data.detail || "Error sincronizando", true);
+        showAlert(`Sincronización completa: ${data.total_en_inbox} en Inbox (${data.nuevos_agregados} nuevos, ${data.actualizados} actualizados, ${data.errores} errores).`);
+        refreshStatus();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sincronizar todo el Inbox";
+      }
+    }
+
+    async function generateDraft(id) {
+      showAlert("Redactando borrador con tu estilo...");
+      const res = await fetch(`/api/items/${id}/draft`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showAlert(data.detail || "Error redactando", true);
+      showAlert("Borrador generado. Revisalo y tocá 'Autorizar y Enviar' si querés enviarlo.");
+      refreshStatus();
+    }
+
+    async function authorizeSend(id) {
+      const draft = document.getElementById("draft-editor").value;
+      const res = await fetch(`/api/items/${id}/authorize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ draft_reply: draft })
+      });
+      const data = await res.json();
+      if (!res.ok) return showAlert(data.detail || "Error al enviar", true);
+      showAlert("Respuesta autorizada y enviada correctamente.");
+      refreshStatus();
+    }
+
+    async function discardDraft(id) {
+      const res = await fetch(`/api/items/${id}/discard`, { method: "POST" });
+      if (res.ok) {
+        showAlert("Borrador descartado.");
+        refreshStatus();
+      }
+    }
+
+    function setFilter(f) {
+      currentFilter = f;
+      renderAll();
+    }
+
+    function getFiltered() {
+      const q = (document.getElementById("search-input")?.value || "").trim().toLowerCase();
+      return (state.items || []).filter(i => {
+        if (currentFilter === "UNREAD" && i.is_read) return false;
+        if (["COTIZAR", "VENTA_CERRADA", "COMPRAS"].includes(currentFilter) && i.sales_category !== currentFilter) return false;
+        if (q) {
+          const hay = `${i.from_name} ${i.from_email} ${i.subject} ${i.snippet} ${i.body_text}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAll() {
+      const items = state.items || [];
+      document.getElementById("count-all").textContent = items.length;
+      document.getElementById("count-cotizar").textContent = items.filter(i => i.sales_category === "COTIZAR").length;
+      document.getElementById("count-venta").textContent = items.filter(i => i.sales_category === "VENTA_CERRADA").length;
+      document.getElementById("count-compras").textContent = items.filter(i => i.sales_category === "COMPRAS").length;
+      document.getElementById("count-unread").textContent = items.filter(i => !i.is_read).length;
+
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        btn.classList.toggle("ring-2", btn.dataset.filter === currentFilter);
+        btn.classList.toggle("ring-blue-600", btn.dataset.filter === currentFilter);
+      });
+
+      const list = getFiltered();
+      const listEl = document.getElementById("email-list");
+      if (list.length === 0) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">No hay correos en este filtro.</div>`;
+      } else {
+        if (!list.some(i => i.id === selectedId)) selectedId = list[0].id;
+        listEl.innerHTML = list.map(i => `
+          <button onclick="selectedId='${i.id}'; renderAll();" class="w-full text-left p-3.5 hover:bg-slate-50 transition cursor-pointer ${i.id === selectedId ? "bg-blue-50/70 border-l-4 border-blue-600" : "bg-white"}">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5">
+                ${i.sales_label_name ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${i.sales_label_name}</span>` : ""}
+                ${i.category ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">${i.category}</span>` : ""}
+                ${!i.is_read ? `<span class="w-2 h-2 rounded-full bg-blue-600 inline-block" title="No leído"></span>` : ""}
+              </div>
+              <span class="text-[11px] text-slate-400">${(i.date || "").slice(0, 10)}</span>
+            </div>
+            <div class="text-sm font-medium text-slate-900 truncate">${i.from_name || i.from}</div>
+            <div class="text-xs text-slate-500 truncate">${i.subject}</div>
+          </button>
+        `).join("");
+      }
+
+      const detailEl = document.getElementById("detail-panel");
+      const item = items.find(i => i.id === selectedId);
+      if (item) {
+        const atts = (item.attachments || []).map(a => `${a.filename} (${Math.round((a.size || 0)/1024)} KB)`).join(", ");
+        detailEl.innerHTML = `
+          <div class="space-y-3">
+            <div class="border-b border-slate-200 pb-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${item.sales_label_name ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold">${item.sales_label_name}</span>` : ""}
+                ${item.category ? `<span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">${item.category}</span>` : ""}
+                <span class="text-xs text-slate-500">${item.is_read ? "Leído" : "No leído"}</span>
+              </div>
+              <h3 class="text-base font-semibold text-slate-900 mt-1.5">${item.subject}</h3>
+              <p class="text-xs text-slate-500">De: ${item.from_name} &lt;${item.from_email}&gt; · ${item.date}</p>
+              ${atts ? `<p class="text-xs text-sky-700 mt-1 font-medium">Adjuntos: ${atts}</p>` : ""}
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-800 whitespace-pre-line max-h-48 overflow-y-auto">${item.body_text || item.snippet}</div>
+            ${item.sales_reason ? `<div class="bg-blue-50 border border-blue-200 rounded-lg p-2.5 text-xs text-slate-800"><strong class="text-blue-700">Filtro:</strong> ${item.sales_reason}</div>` : ""}
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-800">Borrador con tu estilo (solo se envía si autorizás):</label>
+                <button onclick="generateDraft('${item.id}')" class="text-xs px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer">
+                  ${item.draft_reply ? "Regenerar borrador" : "Generar borrador con mi estilo"}
+                </button>
+              </div>
+              <textarea id="draft-editor" rows="5" class="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded-lg p-3 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">${item.draft_reply || ""}</textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button onclick="discardDraft('${item.id}')" class="text-xs px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer">Descartar</button>
+              <button onclick="authorizeSend('${item.id}')" class="text-xs px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">✓ Autorizar y Enviar</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const logEl = document.getElementById("activity-log");
+      logEl.innerHTML = (state.logs || []).map(l => `
+        <div class="py-1 border-b border-slate-100 last:border-0">
+          <span class="text-slate-400">[${l.time}]</span> ${l.text}
+        </div>
+      `).join("");
+    }
+
+    refreshStatus();
+  </script>
+</body>
+</html>
